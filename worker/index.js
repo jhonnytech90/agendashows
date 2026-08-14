@@ -75,6 +75,7 @@ function requireIcalUrl(value) {
   return url.toString();
 }
 
+// iCalendar usa linhas dobradas e propriedades com parâmetros (DTSTART;TZID=...).
 function parseIcal(text) {
   const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n").reduce((all, line) => {
     if (/^[ \t]/.test(line) && all.length) all[all.length - 1] += line.slice(1); else all.push(line);
@@ -111,6 +112,7 @@ function icalToEvent(entry) {
     venue: entry.LOCATION || "",
     type: VALID_TYPES.has(type) ? type : "CONFIRMADO",
     soundcheck: field("PASSAGEM DE SOM") || field("SOUNDCHECK"),
+    // Preserva a descrição completa do Google Calendar para a aba "Descrição".
     notes: description
   };
 }
@@ -162,6 +164,26 @@ async function handleApi(request, env, url) {
     if (!account || !(await passwordMatches(password, account.password))) return bad("Usuário ou senha incorretos", 401);
     const token = await signJwt({ id: account.id, username: account.username, role: account.role, agendaId: account.agenda_id, slug: agenda?.slug }, env.JWT_SECRET);
     return json({ token, user: { id: account.id, username: account.username, role: account.role }, agenda: cleanAgenda(agenda) });
+  }
+  if (method === "GET" && path.match(/^\/manifest\/([a-z0-9-]+)$/)) {
+    const slug = path.match(/^\/manifest\/([a-z0-9-]+)$/)[1];
+    const agenda = await env.DB.prepare("SELECT * FROM agendas WHERE slug=?").bind(slug).first();
+    if (!agenda) return bad("Agenda nao encontrada", 404);
+    const origin = url.origin;
+    const logoUrl = agenda.logo_url || (origin + "/logo192.png");
+    return new Response(JSON.stringify({
+      short_name: agenda.name,
+      name: agenda.name,
+      icons: [
+        { src: logoUrl, sizes: "192x192", type: "image/png", purpose: "any maskable" },
+        { src: logoUrl, sizes: "512x512", type: "image/png", purpose: "any maskable" }
+      ],
+      start_url: origin + "/" + slug + "/login",
+      scope: origin + "/",
+      display: "standalone",
+      theme_color: "#1a1a1a",
+      background_color: "#111111"
+    }), { headers: { "Content-Type": "application/manifest+json", "Cache-Control": "no-store" } });
   }
   if (method === "GET" && path === "/auth/me") {
     if (!user) return bad("Token inválido ou expirado", 401);
@@ -271,40 +293,6 @@ export default {
       if (!env.JWT_SECRET) return bad("JWT_SECRET não configurado", 500);
       return handleApi(request, env, url);
     }
-
-    // ── Manifest dinâmico por slug para PWA ──────────────────────────────────
-    // Intercepta /:slug/app.webmanifest ANTES do Cloudflare Pages servir
-    // o arquivo estático. Retorna manifest com start_url e ícone corretos
-    // para cada agenda, garantindo que o PWA abra na agenda certa ao ser
-    // adicionado à tela inicial — não no painel master.
-    const manifestMatch = url.pathname.match(/^\/([a-z0-9-]+)\/(manifest\.json|app\.webmanifest)$/);
-    if (manifestMatch) {
-      const slug = manifestMatch[1];
-      if (!["admin", "api", "static"].includes(slug)) {
-        const agenda = await env.DB.prepare("SELECT * FROM agendas WHERE slug=?").bind(slug).first();
-        if (agenda) {
-          const origin = url.origin;
-          const logoUrl = agenda.logo_url || (origin + "/logo192.png");
-          const manifest = {
-            short_name: agenda.name,
-            name: agenda.name,
-            icons: [
-              { src: logoUrl, sizes: "192x192", type: "image/png", purpose: "any maskable" },
-              { src: logoUrl, sizes: "512x512", type: "image/png", purpose: "any maskable" }
-            ],
-            start_url: origin + "/" + slug + "/login",
-            scope: origin + "/",
-            display: "standalone",
-            theme_color: "#1a1a1a",
-            background_color: "#111111"
-          };
-          return new Response(JSON.stringify(manifest), {
-            headers: { "Content-Type": "application/manifest+json", "Cache-Control": "no-store" }
-          });
-        }
-      }
-    }
-
     return env.ASSETS.fetch(request);
   },
   async scheduled(_controller, env, ctx) { ctx.waitUntil(syncAll(env)); }
