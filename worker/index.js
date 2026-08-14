@@ -273,6 +273,39 @@ export default {
       if (!env.JWT_SECRET) return bad("JWT_SECRET não configurado", 500);
       return handleApi(request, env, url);
     }
+
+    // ── Manifest dinâmico por slug para PWA ──────────────────────────────────
+    // Safari lê o manifest no momento exato de "Adicionar à Tela Inicial".
+    // Precisamos retornar um manifest com start_url e ícone corretos por slug,
+    // senão o app sempre abre na raiz (/) que redireciona para /admin.
+    const manifestMatch = url.pathname.match(/^\/([a-z0-9-]+)\/manifest\.json$/);
+    if (manifestMatch) {
+      const slug = manifestMatch[1];
+      if (!["admin", "api", "static"].includes(slug)) {
+        const agenda = await env.DB.prepare("SELECT * FROM agendas WHERE slug=?").bind(slug).first();
+        if (agenda) {
+          const origin = url.origin;
+          const logoUrl = agenda.logo_url || (origin + "/logo192.png");
+          const manifest = {
+            short_name: agenda.name,
+            name: agenda.name,
+            icons: [
+              { src: logoUrl, sizes: "192x192", type: "image/png", purpose: "any maskable" },
+              { src: logoUrl, sizes: "512x512", type: "image/png", purpose: "any maskable" }
+            ],
+            start_url: origin + "/" + slug + "/login",
+            scope: origin + "/",
+            display: "standalone",
+            theme_color: "#1a1a1a",
+            background_color: "#111111"
+          };
+          return new Response(JSON.stringify(manifest), {
+            headers: { "Content-Type": "application/manifest+json", "Cache-Control": "no-store" }
+          });
+        }
+      }
+    }
+
     return env.ASSETS.fetch(request);
   },
   async scheduled(_controller, env, ctx) { ctx.waitUntil(syncAll(env)); }
