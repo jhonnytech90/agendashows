@@ -15,4 +15,4 @@ not_found_handling = "single-page-application"
 binding = "DB"
 database_name = "agenda-shows-db"
 # Depois de rodar `npm run db:create`, cole aqui o database_id retornado pelo comando.
-database_id = "COLE_O_DATABASE_ID_AQUI"
+database_id = "e44be67b-f22e-4bea-a4a9-9d10e2fc616c"
