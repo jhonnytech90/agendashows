@@ -75,7 +75,6 @@ function requireIcalUrl(value) {
   return url.toString();
 }
 
-// iCalendar usa linhas dobradas e propriedades com parâmetros (DTSTART;TZID=...).
 function parseIcal(text) {
   const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n").reduce((all, line) => {
     if (/^[ \t]/.test(line) && all.length) all[all.length - 1] += line.slice(1); else all.push(line);
@@ -112,7 +111,6 @@ function icalToEvent(entry) {
     venue: entry.LOCATION || "",
     type: VALID_TYPES.has(type) ? type : "CONFIRMADO",
     soundcheck: field("PASSAGEM DE SOM") || field("SOUNDCHECK"),
-    // Preserva a descrição completa do Google Calendar para a aba "Descrição".
     notes: description
   };
 }
@@ -275,10 +273,11 @@ export default {
     }
 
     // ── Manifest dinâmico por slug para PWA ──────────────────────────────────
-    // Safari lê o manifest no momento exato de "Adicionar à Tela Inicial".
-    // Precisamos retornar um manifest com start_url e ícone corretos por slug,
-    // senão o app sempre abre na raiz (/) que redireciona para /admin.
-    const manifestMatch = url.pathname.match(/^\/([a-z0-9-]+)\/manifest\.json$/);
+    // Intercepta /:slug/app.webmanifest ANTES do Cloudflare Pages servir
+    // o arquivo estático. Retorna manifest com start_url e ícone corretos
+    // para cada agenda, garantindo que o PWA abra na agenda certa ao ser
+    // adicionado à tela inicial — não no painel master.
+    const manifestMatch = url.pathname.match(/^\/([a-z0-9-]+)\/(manifest\.json|app\.webmanifest)$/);
     if (manifestMatch) {
       const slug = manifestMatch[1];
       if (!["admin", "api", "static"].includes(slug)) {
