@@ -1,0 +1,14 @@
+{
+  "name": "agenda-shows",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "cd client && npm install && npm run build",
+    "dev": "wrangler dev",
+    "deploy": "npm run build && wrangler deploy",
+    "db:create": "wrangler d1 create agenda-shows-db",
+    "db:migrate": "wrangler d1 migrations apply agenda-shows-db --remote"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

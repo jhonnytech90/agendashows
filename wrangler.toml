@@ -1,0 +1,18 @@
+name = "agenda-shows"
+main = "worker/index.js"
+compatibility_date = "2026-08-14"
+
+# Executa no começo de toda hora (UTC). A tela mostra os dados já salvos no D1;
+# ela nunca acessa o link privado do Google Calendar diretamente.
+triggers = { crons = ["0 * * * *"] }
+
+[assets]
+directory = "./client/build"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "agenda-shows-db"
+# Depois de rodar `npm run db:create`, cole aqui o database_id retornado pelo comando.
+database_id = "COLE_O_DATABASE_ID_AQUI"
