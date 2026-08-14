@@ -1,0 +1,2 @@
+/:slug/app.webmanifest /api/manifest/:slug 200
+/:slug/manifest.json /api/manifest/:slug 200
