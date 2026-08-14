@@ -17,6 +17,9 @@ function useViewport() {
   return { vw, isMobile: vw < 600, isDesktop: vw >= 960 };
 }
 
+// Eventos do iCal podem ter um título livre, sem o sufixo /UF.
+function eventTitle(ev) { return ev.state && ev.state !== "--" ? `${ev.city}/${ev.state}` : ev.city; }
+
 export default function AgendaPage() {
   const { slug } = useParams();
   // notifOn e toggleNotif vem do contexto global (App.js) — nao declarar localmente
@@ -261,7 +264,7 @@ function CalendarView({ T, dark, events, month, year, onPrev, onNext, isMobile, 
                   onMouseLeave={e => e.currentTarget.style.filter = "none"}>
                   <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
                     <div>
-                      <div style={{ fontSize: 13, fontWeight: 800, color: text }}>{ev.city}/{ev.state}</div>
+                      <div style={{ fontSize: 13, fontWeight: 800, color: text }}>{eventTitle(ev)}</div>
                       <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 3, flexWrap: "wrap" }}>
                         <span style={{ fontSize: 11, color: text, opacity: 0.85, display: "flex", alignItems: "center", gap: 3 }}><I n="Pin" size={11} />{ev.venue}</span>
                         {ev.time && <span style={{ fontSize: 11, color: text, opacity: 0.8, display: "flex", alignItems: "center", gap: 3 }}><I n="Clock" size={11} />{ev.time}</span>}
@@ -294,26 +297,34 @@ function EventDetail({ ev, T, dark, onClose, isMobile }) {
   const t = typeInfo(ev.type);
   const dt = new Date(ev.date + "T12:00:00");
   const dow = DAYS_PT[dt.getDay()];
+  const [tab, setTab] = useState("details");
   return (
     <div style={{ position: "fixed", inset: 0, background: T.modalBg, zIndex: 150, display: "flex", alignItems: isMobile ? "flex-end" : "center", justifyContent: "center" }} onClick={onClose}>
       <div style={{ background: T.surface, borderRadius: isMobile ? "20px 20px 0 0" : "16px", width: "100%", maxWidth: 460, maxHeight: "85vh", overflowY: "auto", animation: isMobile ? "slideUp 0.22s" : "fadeIn 0.18s", boxShadow: `0 -4px 40px ${T.shadowMd}` }} onClick={e => e.stopPropagation()}>
         <div style={{ background: bg, padding: "18px 18px 14px", borderRadius: isMobile ? "20px 20px 0 0" : "16px 16px 0 0", position: "relative" }}>
           <button onClick={onClose} style={{ position: "absolute", top: 12, right: 12, background: "rgba(0,0,0,0.2)", border: "none", borderRadius: 8, cursor: "pointer", color: text, padding: 6, display: "flex" }}><I n="X" size={15} /></button>
           <div style={{ fontSize: 10, fontWeight: 700, color: text, opacity: 0.7, letterSpacing: 1, textTransform: "uppercase" }}>{t.label}</div>
-          <div style={{ fontSize: 21, fontWeight: 900, color: text, lineHeight: 1.1, marginTop: 4 }}>{ev.city}/{ev.state}</div>
+          <div style={{ fontSize: 21, fontWeight: 900, color: text, lineHeight: 1.1, marginTop: 4 }}>{eventTitle(ev)}</div>
           <div style={{ fontSize: 13, color: text, opacity: 0.8, marginTop: 6, display: "flex", alignItems: "center", gap: 6 }}>
             <I n="Cal" size={12} /> {String(dt.getDate()).padStart(2, "0")}/{String(dt.getMonth() + 1).padStart(2, "0")}/{dt.getFullYear()} · {dow}
           </div>
         </div>
         <div style={{ padding: "14px 18px 24px" }}>
-          <InfoRow icon="Pin"   label="Local"           value={ev.venue || "—"}      T={T} />
-          {ev.time       && <InfoRow icon="Clock" label="Horario do show"  value={ev.time}       T={T} />}
-          {ev.soundcheck && <InfoRow icon="Mic"   label="Passagem de som"  value={ev.soundcheck} T={T} accent />}
-          {ev.notes      && <InfoRow icon="Info"  label="Observacoes"      value={ev.notes}      T={T} />}
-          <a href={mapsUrl(ev)} target="_blank" rel="noopener noreferrer"
-            style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 18, background: T.mapBtn, color: T.mapBtnText, borderRadius: 10, padding: "12px 16px", textDecoration: "none", fontWeight: 700, fontSize: 14 }}>
-            <I n="Nav" size={17} /> COMO CHEGAR
-          </a>
+          {ev.notes && <div style={{ display:"flex", gap:8, borderBottom:`1px solid ${T.border}`, marginBottom:12 }}>
+            <button onClick={()=>setTab("details")} style={{ background:"none", border:"none", borderBottom:`2px solid ${tab==="details"?T.accent:"transparent"}`, padding:"8px 4px", color:tab==="details"?T.accent:T.textSub, cursor:"pointer", fontSize:12, fontWeight:700 }}>DETALHES</button>
+            <button onClick={()=>setTab("description")} style={{ background:"none", border:"none", borderBottom:`2px solid ${tab==="description"?T.accent:"transparent"}`, padding:"8px 4px", color:tab==="description"?T.accent:T.textSub, cursor:"pointer", fontSize:12, fontWeight:700 }}>DESCRIÇÃO</button>
+          </div>}
+          {tab === "description" && ev.notes ? (
+            <div style={{ whiteSpace:"pre-wrap", fontSize:14, lineHeight:1.55, color:T.text, background:T.surfaceAlt, border:`1px solid ${T.border}`, borderRadius:9, padding:"12px 13px" }}>{ev.notes}</div>
+          ) : <>
+            <InfoRow icon="Pin"   label="Local"           value={ev.venue || "—"}      T={T} />
+            {ev.time       && <InfoRow icon="Clock" label="Horario do show"  value={ev.time}       T={T} />}
+            {ev.soundcheck && <InfoRow icon="Mic"   label="Passagem de som"  value={ev.soundcheck} T={T} accent />}
+            <a href={mapsUrl(ev)} target="_blank" rel="noopener noreferrer"
+              style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 18, background: T.mapBtn, color: T.mapBtnText, borderRadius: 10, padding: "12px 16px", textDecoration: "none", fontWeight: 700, fontSize: 14 }}>
+              <I n="Nav" size={17} /> COMO CHEGAR
+            </a>
+          </>}
         </div>
       </div>
     </div>
@@ -377,7 +388,7 @@ function CopyModal({ T, dark, events, month, year, onClose, isMobile }) {
               const dt = new Date(ev.date + "T12:00:00");
               const d = String(dt.getDate()).padStart(2, "0");
               const dow = DAYS_PT[dt.getDay()];
-              return <div key={ev.id} style={{ fontSize: 12, color: T.text, padding: "2px 0", fontFamily: "monospace" }}>{d}/{String(month + 1).padStart(2, "0")} {dow} | {ev.city}/{ev.state}{ev.time ? " - " + ev.time : ""}</div>;
+              return <div key={ev.id} style={{ fontSize: 12, color: T.text, padding: "2px 0", fontFamily: "monospace" }}>{d}/{String(month + 1).padStart(2, "0")} {dow} | {eventTitle(ev)}{ev.time ? " - " + ev.time : ""}</div>;
             })
           }
         </div>

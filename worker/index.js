@@ -112,6 +112,7 @@ function icalToEvent(entry) {
     venue: entry.LOCATION || "",
     type: VALID_TYPES.has(type) ? type : "CONFIRMADO",
     soundcheck: field("PASSAGEM DE SOM") || field("SOUNDCHECK"),
+    // Preserva a descrição completa do Google Calendar para a aba "Descrição".
     notes: description
   };
 }
@@ -170,6 +171,16 @@ async function handleApi(request, env, url) {
     if (!account) return bad("Usuário não encontrado", 404);
     const agenda = account.agenda_id ? await env.DB.prepare("SELECT * FROM agendas WHERE id=?").bind(account.agenda_id).first() : null;
     return json({ user: account, agenda: cleanAgenda(agenda) });
+  }
+
+  const syncMatch = path.match(/^\/agenda\/([^/]+)\/integration\/sync$/);
+  if (syncMatch && method === "POST") {
+    const agenda = await env.DB.prepare("SELECT * FROM agendas WHERE slug=?").bind(syncMatch[1]).first();
+    if (!agenda) return bad("Agenda não encontrada", 404);
+    if (!canManage(user, agenda.id)) return bad("Acesso negado", 403);
+    if (!agenda.ical_url) return bad("Cadastre o link iCal antes de sincronizar");
+    const result = await syncAgenda(env, agenda);
+    return result.ok ? json(result) : bad(`Falha na sincronização: ${result.error}`, 502);
   }
 
   const agendaMatch = path.match(/^\/agenda\/([^/]+)(?:\/events(?:\/([^/]+))?|\/integration)?$/);

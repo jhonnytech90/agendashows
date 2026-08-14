@@ -32,6 +32,7 @@ export const api = {
   addEvent:   (slug, ev, token)          => req("POST", `/agenda/${slug}/events`, ev, token),
   editEvent:  (slug, id, ev, token)      => req("PUT",  `/agenda/${slug}/events/${id}`, ev, token),
   deleteEvent:(slug, id, token)          => req("DELETE",`/agenda/${slug}/events/${id}`, null, token),
+  syncIcal:  (slug, token)               => req("POST", `/agenda/${slug}/integration/sync`, null, token),
 
   // Master admin
   getAgendas: (token)                    => req("GET",  "/admin/agendas", null, token),

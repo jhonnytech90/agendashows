@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "../App";
 import { api } from "../api";
 import { I } from "../Icons";
@@ -171,7 +171,20 @@ function AgendaForm({ T, token, toast, agenda, onDone, onBack, isMobile, px }) {
   const [logoUrl,  setLogoUrl] = useState(agenda?.logo_url || "");
   const [icalUrl,  setIcalUrl] = useState(agenda?.ical_url || "");
   const [saving,   setSaving]  = useState(false);
+  const [syncing,  setSyncing] = useState(false);
   const [err,      setErr]     = useState("");
+  const fileRef = useRef();
+
+  function handleLogoFile(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) { setErr("Escolha uma imagem PNG, JPG ou WEBP"); return; }
+    // D1 limita cada valor a 2 MB. 1 MB deixa folga para a conversão em base64.
+    if (file.size > 1024 * 1024) { setErr("O logo deve ter no máximo 1 MB"); return; }
+    const reader = new FileReader();
+    reader.onload = () => { setLogoUrl(String(reader.result)); setErr(""); };
+    reader.readAsDataURL(file);
+  }
   function autoSlug(v) {
     if (!isEdit) setSlug(v.toLowerCase().replace(/\s+/g,"-").replace(/[^a-z0-9-]/g,""));
   }
@@ -191,6 +204,16 @@ function AgendaForm({ T, token, toast, agenda, onDone, onBack, isMobile, px }) {
     finally { setSaving(false); }
   }
 
+  async function syncNow() {
+    if (!agenda?.slug) return;
+    setSyncing(true); setErr("");
+    try {
+      const result = await api.syncIcal(agenda.slug, token);
+      toast(`${result.count} evento(s) importado(s) do Google Agenda`);
+    } catch (e) { setErr(e.message || "Não foi possível sincronizar"); }
+    finally { setSyncing(false); }
+  }
+
   const inp = { T, style:{ marginBottom:4 } };
 
   return (
@@ -201,9 +224,17 @@ function AgendaForm({ T, token, toast, agenda, onDone, onBack, isMobile, px }) {
 
         <SectionLabel T={T}>Identidade</SectionLabel>
 
-        <FieldLabel T={T}>URL do logo (opcional)</FieldLabel>
-        <Input {...inp} type="url" placeholder="https://exemplo.com/logo.png" value={logoUrl} onChange={e=>setLogoUrl(e.target.value)} />
-        <div style={{ fontSize:11, color:T.textMuted, marginBottom:8 }}>Use uma imagem já hospedada. Isso mantém o projeto compatível com o plano gratuito.</div>
+        <FieldLabel T={T}>Logo da banda / artista</FieldLabel>
+        <div style={{ display:"flex", alignItems:"center", gap:14, marginBottom:8 }}>
+          <div onClick={()=>fileRef.current?.click()} style={{ width:64, height:64, borderRadius:12, background:T.surfaceAlt, border:`2px dashed ${T.inputBorder}`, display:"flex", alignItems:"center", justifyContent:"center", overflow:"hidden", cursor:"pointer", flexShrink:0 }}>
+            {logoUrl ? <img src={logoUrl} alt="Prévia do logo" style={{ width:"100%", height:"100%", objectFit:"cover" }} /> : <I n="Image" size={24} style={{ color:T.textMuted }} />}
+          </div>
+          <div>
+            <Btn T={T} variant="secondary" style={{ fontSize:12, padding:"8px 12px" }} onClick={()=>fileRef.current?.click()}><I n="Image" size={13} /> {logoUrl?"Trocar logo":"Enviar logo"}</Btn>
+            <div style={{ fontSize:11, color:T.textMuted, marginTop:5 }}>PNG, JPG ou WEBP, até 1 MB.</div>
+          </div>
+        </div>
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" style={{ display:"none" }} onChange={handleLogoFile} />
 
         <FieldLabel T={T}>Nome *</FieldLabel>
         <Input {...inp} placeholder="Ex: Planta e Raiz" value={name} onChange={e=>{ setName(e.target.value); autoSlug(e.target.value); }} />
@@ -219,8 +250,9 @@ function AgendaForm({ T, token, toast, agenda, onDone, onBack, isMobile, px }) {
         <SectionLabel T={T}>Google Agenda</SectionLabel>
         <FieldLabel T={T}>Link privado iCal (opcional)</FieldLabel>
         <Input {...inp} type="url" placeholder="https://calendar.google.com/calendar/ical/.../basic.ics" value={icalUrl} onChange={e=>setIcalUrl(e.target.value)} />
-        <div style={{ fontSize:11, color:T.textMuted, marginBottom:4 }}>A agenda será importada automaticamente no início de cada hora. Campos no evento: <b>Resumo</b> = CIDADE/UF, <b>Local</b> = venue; na descrição use <b>TIPO: CONFIRMADO</b> e <b>PASSAGEM DE SOM: 17:00</b>.</div>
+        <div style={{ fontSize:11, color:T.textMuted, marginBottom:4 }}>A agenda será importada automaticamente no início de cada hora. O título e toda a descrição do evento do Google são preservados. Opcionalmente use <b>TIPO: CONFIRMADO</b> e <b>PASSAGEM DE SOM: 17:00</b> na descrição.</div>
         {isEdit && (agenda.last_synced_at || agenda.last_sync_error) && <div style={{ fontSize:11, color:agenda.last_sync_error?T.danger:T.textMuted, marginTop:6 }}>{agenda.last_sync_error ? `Último erro: ${agenda.last_sync_error}` : `Última sincronização: ${agenda.last_synced_at} UTC`}</div>}
+        {isEdit && <Btn T={T} variant="secondary" style={{ width:"100%", marginTop:10 }} onClick={syncNow} disabled={syncing || !icalUrl}>{syncing ? "SINCRONIZANDO..." : "SINCRONIZAR AGORA"}</Btn>}
 
         {!isEdit && <>
           <SectionLabel T={T}>Admin da agenda</SectionLabel>

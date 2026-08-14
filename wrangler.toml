@@ -7,6 +7,8 @@ compatibility_date = "2026-08-14"
 JWT_SECRET = "agendashows-2026-jhonatanmiikael"
 MASTER_PASSWORD = "@Malaquias26"
 
+# Executa no começo de toda hora (UTC). A tela mostra os dados já salvos no D1;
+# ela nunca acessa o link privado do Google Calendar diretamente.
 triggers = { crons = ["0 * * * *"] }
 
 [assets]
