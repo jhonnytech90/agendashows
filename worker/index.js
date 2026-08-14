@@ -318,3 +318,4 @@ export default {
   },
   async scheduled(_controller, env, ctx) { ctx.waitUntil(syncAll(env)); }
 };
+
