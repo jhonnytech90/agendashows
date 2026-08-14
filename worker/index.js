@@ -165,26 +165,6 @@ async function handleApi(request, env, url) {
     const token = await signJwt({ id: account.id, username: account.username, role: account.role, agendaId: account.agenda_id, slug: agenda?.slug }, env.JWT_SECRET);
     return json({ token, user: { id: account.id, username: account.username, role: account.role }, agenda: cleanAgenda(agenda) });
   }
-  if (method === "GET" && path.match(/^\/manifest\/([a-z0-9-]+)$/)) {
-    const slug = path.match(/^\/manifest\/([a-z0-9-]+)$/)[1];
-    const agenda = await env.DB.prepare("SELECT * FROM agendas WHERE slug=?").bind(slug).first();
-    if (!agenda) return bad("Agenda nao encontrada", 404);
-    const origin = url.origin;
-    const logoUrl = agenda.logo_url || (origin + "/logo192.png");
-    return new Response(JSON.stringify({
-      short_name: agenda.name,
-      name: agenda.name,
-      icons: [
-        { src: logoUrl, sizes: "192x192", type: "image/png", purpose: "any maskable" },
-        { src: logoUrl, sizes: "512x512", type: "image/png", purpose: "any maskable" }
-      ],
-      start_url: origin + "/" + slug + "/login",
-      scope: origin + "/",
-      display: "standalone",
-      theme_color: "#1a1a1a",
-      background_color: "#111111"
-    }), { headers: { "Content-Type": "application/manifest+json", "Cache-Control": "no-store" } });
-  }
   if (method === "GET" && path === "/auth/me") {
     if (!user) return bad("Token inválido ou expirado", 401);
     const account = await env.DB.prepare("SELECT id,username,role,agenda_id FROM users WHERE id=?").bind(user.id).first();
@@ -288,11 +268,80 @@ async function handleApi(request, env, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
     if (request.method === "OPTIONS") return new Response(null, { headers: { "Access-Control-Allow-Origin": url.origin, "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS" } });
+
     if (url.pathname.startsWith("/api/")) {
       if (!env.JWT_SECRET) return bad("JWT_SECRET não configurado", 500);
       return handleApi(request, env, url);
     }
+
+    // ── Serve manifest dinamico por slug ──────────────────────────────────────
+    // O Safari so le o manifest que estava no HTML no momento do carregamento.
+    // Manifest injetado via JS e ignorado para "Adicionar a Tela Inicial".
+    // Solucao: interceptar as paginas de slug e injetar o manifest correto
+    // diretamente no <head> do HTML antes de servir para o browser.
+    const slugMatch = url.pathname.match(/^\/([a-z0-9-]+)(\/.*)?$/);
+    if (slugMatch) {
+      const slug = slugMatch[1];
+      const skip = ["admin", "api", "static", "uploads", "favicon.ico", "logo192.png", "logo512.png", "manifest.json", "app.webmanifest", "robots.txt"];
+      const hasExt = url.pathname.includes(".");
+
+      if (!skip.includes(slug) && !hasExt) {
+        const agenda = await env.DB.prepare("SELECT * FROM agendas WHERE slug=?").bind(slug).first();
+        if (agenda) {
+          // Busca o index.html original dos assets estaticos
+          const assetRes = await env.ASSETS.fetch(new Request(url.origin + "/index.html", { headers: request.headers }));
+          let html = await assetRes.text();
+
+          const origin = url.origin;
+          const logoUrl = agenda.logo_url
+            ? (agenda.logo_url.startsWith("http") ? agenda.logo_url : origin + agenda.logo_url)
+            : origin + "/logo192.png";
+
+          // Manifest inline como data URI para garantir que o Safari leia
+          const manifest = JSON.stringify({
+            short_name: agenda.name,
+            name: agenda.name,
+            icons: [
+              { src: logoUrl, sizes: "192x192", type: "image/png", purpose: "any maskable" },
+              { src: logoUrl, sizes: "512x512", type: "image/png", purpose: "any maskable" }
+            ],
+            start_url: origin + "/" + slug + "/login",
+            scope: origin + "/",
+            display: "standalone",
+            theme_color: "#1a1a1a",
+            background_color: "#111111"
+          });
+          const manifestDataUri = "data:application/manifest+json," + encodeURIComponent(manifest);
+
+          // Substitui o link do manifest pelo data URI com dados da agenda
+          html = html.replace(
+            /<link rel="manifest"[^>]*>/,
+            '<link rel="manifest" href="' + manifestDataUri + '">'
+          );
+          // Substitui o apple-touch-icon pelo logo da agenda
+          html = html.replace(
+            /<link rel="apple-touch-icon"[^>]*>/,
+            '<link rel="apple-touch-icon" href="' + logoUrl + '">'
+          );
+          // Atualiza o titulo da pagina
+          html = html.replace(
+            /<title>[^<]*<\/title>/,
+            "<title>" + agenda.name + "</title>"
+          );
+
+          return new Response(html, {
+            headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
+          });
+        }
+      }
+    }
+
     return env.ASSETS.fetch(request);
   },
   async scheduled(_controller, env, ctx) { ctx.waitUntil(syncAll(env)); }
